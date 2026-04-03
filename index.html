@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Budget 2026</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="manifest" href="manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Budget">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0f0f0f">
+<style>
+  :root {
+    --bg: #0f0f0f;
+    --surface: #161616;
+    --surface2: #1e1e1e;
+    --border: #2a2a2a;
+    --border2: #333;
+    --text: #e8e6e0;
+    --text2: #888;
+    --text3: #555;
+    --income: #4ade80;
+    --house: #60a5fa;
+    --other: #f97316;
+    --savings: #a78bfa;
+    --danger: #f87171;
+    --accent: #f5c842;
+    --radius: 10px;
+    --mono: 'DM Mono', monospace;
+    --sans: 'DM Sans', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 14px; min-height: 100vh; }
+
+  /* Layout */
+  .app { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+  .sidebar { background: var(--surface); border-right: 1px solid var(--border); padding: 28px 0; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+  .main { padding: 32px 36px; overflow-x: hidden; }
+
+  /* Sidebar */
+  .logo { padding: 0 24px 28px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+  .logo-title { font-family: var(--mono); font-size: 13px; font-weight: 500; color: var(--accent); letter-spacing: 0.08em; }
+  .logo-sub { font-size: 11px; color: var(--text3); margin-top: 3px; }
+  .nav-label { font-size: 10px; color: var(--text3); letter-spacing: 0.1em; text-transform: uppercase; padding: 0 24px; margin-bottom: 6px; margin-top: 16px; }
+  .nav-item { display: flex; align-items: center; gap: 10px; padding: 9px 24px; cursor: pointer; font-size: 13px; color: var(--text2); transition: all 0.15s; border-left: 2px solid transparent; }
+  .nav-item:hover { color: var(--text); background: var(--surface2); }
+  .nav-item.active { color: var(--text); border-left-color: var(--accent); background: rgba(245,200,66,0.05); }
+  .nav-dot { width: 7px; height: 7px; border-radius: 2px; flex-shrink: 0; }
+
+  /* Pages */
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* Header */
+  .page-header { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 28px; }
+  .page-title { font-family: var(--mono); font-size: 22px; font-weight: 300; color: var(--text); }
+  .page-sub { font-size: 12px; color: var(--text3); margin-top: 4px; }
+  .month-selector { display: flex; align-items: center; gap: 8px; }
+  .month-selector select { background: var(--surface2); border: 1px solid var(--border2); color: var(--text); padding: 7px 12px; border-radius: var(--radius); font-family: var(--sans); font-size: 12px; cursor: pointer; }
+
+  /* Metrics */
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+  .metric-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; }
+  .metric-card.accent { border-color: rgba(245,200,66,0.3); background: rgba(245,200,66,0.04); }
+  .m-label { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+  .m-value { font-family: var(--mono); font-size: 24px; font-weight: 400; }
+  .m-sub { font-size: 11px; color: var(--text3); margin-top: 5px; }
+  .m-bar { height: 3px; border-radius: 2px; margin-top: 10px; background: var(--border); overflow: hidden; }
+  .m-bar-fill { height: 100%; border-radius: 2px; transition: width 0.5s; }
+
+  /* Charts */
+  .chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+  .chart-card.full { grid-column: 1 / -1; }
+  .c-title { font-size: 12px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 16px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text2); }
+  .legend-dot { width: 8px; height: 8px; border-radius: 2px; }
+
+  /* Entry form */
+  .entry-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .entry-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+  .entry-card-title { font-size: 12px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+  .color-tag { width: 8px; height: 8px; border-radius: 2px; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 11px; color: var(--text3); margin-bottom: 5px; }
+  .field input { width: 100%; background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 8px 12px; border-radius: 7px; font-family: var(--mono); font-size: 13px; transition: border-color 0.15s; }
+  .field input:focus { outline: none; border-color: var(--accent); }
+  .field input::placeholder { color: var(--text3); }
+  .save-btn { display: block; width: 100%; margin-top: 20px; padding: 12px; background: var(--accent); color: #0f0f0f; border: none; border-radius: var(--radius); font-family: var(--sans); font-size: 13px; font-weight: 600; cursor: pointer; letter-spacing: 0.03em; transition: opacity 0.15s; }
+  .save-btn:hover { opacity: 0.88; }
+  .entry-month-selector { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 18px; }
+  .entry-month-selector label { font-size: 12px; color: var(--text2); }
+  .entry-month-selector select { background: var(--surface2); border: 1px solid var(--border2); color: var(--text); padding: 6px 12px; border-radius: 7px; font-family: var(--sans); font-size: 13px; cursor: pointer; }
+  .toast { position: fixed; bottom: 28px; right: 28px; background: var(--surface2); border: 1px solid var(--income); color: var(--income); padding: 12px 20px; border-radius: var(--radius); font-size: 13px; font-family: var(--mono); opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 999; }
+  .toast.show { opacity: 1; }
+
+  /* History table */
+  .history-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .history-table th { text-align: left; padding: 8px 12px; color: var(--text3); font-size: 10px; text-transform: uppercase; letter-spacing: 0.07em; border-bottom: 1px solid var(--border); font-weight: 400; }
+  .history-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); color: var(--text2); font-family: var(--mono); }
+  .history-table tr:hover td { background: var(--surface2); }
+  .history-table td.pos { color: var(--income); }
+  .history-table td.neg { color: var(--danger); }
+  .history-table td.month-name { color: var(--text); font-family: var(--sans); }
+  .edit-btn { background: none; border: 1px solid var(--border2); color: var(--text3); padding: 3px 8px; border-radius: 5px; font-size: 10px; cursor: pointer; font-family: var(--sans); }
+  .edit-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; }
+    .sidebar { position: static; height: auto; display: flex; flex-wrap: wrap; align-items: center; padding: 12px; gap: 4px; }
+    .logo { border: none; margin: 0; padding: 0 12px 0 0; }
+    .nav-label { display: none; }
+    .nav-item { padding: 6px 12px; border-left: none; border-bottom: 2px solid transparent; }
+    .nav-item.active { border-bottom-color: var(--accent); border-left: none; background: none; }
+    .metrics { grid-template-columns: repeat(2, 1fr); }
+    .chart-grid { grid-template-columns: 1fr; }
+    .entry-grid { grid-template-columns: 1fr; }
+  }
+
+  .sync-bar { display:flex; align-items:center; gap:10px; padding:8px 14px; background:var(--surface); border-bottom:1px solid var(--border); font-size:11px; color:var(--text3); font-family:'DM Mono',monospace; }
+  .sync-dot { width:7px; height:7px; border-radius:50%; background:var(--text3); flex-shrink:0; transition:background 0.3s; }
+  .sync-dot.ok { background:#4ade80; }
+  .sync-dot.err { background:#f87171; }
+  .sync-dot.busy { background:#f5c842; animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .sync-setup { background:var(--surface2); border:1px solid var(--border2); color:var(--text2); padding:3px 10px; border-radius:5px; font-size:10px; cursor:pointer; font-family:var(--sans); margin-left:auto; }
+  .sync-setup:hover { border-color:var(--accent); color:var(--accent); }
+  .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.7); display:flex; align-items:center; justify-content:center; z-index:100; }
+  .modal { background:var(--surface); border:1px solid var(--border2); border-radius:var(--radius); padding:28px 32px; width:440px; max-width:90vw; }
+  .modal h2 { font-family:'DM Mono',monospace; font-size:15px; font-weight:400; color:var(--text); margin-bottom:6px; }
+  .modal p { font-size:12px; color:var(--text3); margin-bottom:18px; line-height:1.6; }
+  .modal input { width:100%; background:var(--surface2); border:1px solid var(--border2); color:var(--text); padding:9px 12px; border-radius:7px; font-family:'DM Mono',monospace; font-size:12px; margin-bottom:12px; }
+  .modal input:focus { outline:none; border-color:var(--accent); }
+  .modal-btns { display:flex; gap:8px; justify-content:flex-end; margin-top:6px; }
+  .modal-btn { padding:8px 18px; border-radius:7px; font-size:12px; cursor:pointer; font-family:var(--sans); border:1px solid var(--border2); background:transparent; color:var(--text2); }
+  .modal-btn.primary { background:var(--accent); color:#0f0f0f; border-color:var(--accent); font-weight:600; }
+  .modal-btn:hover { opacity:0.85; }
+  .step { display:flex; align-items:flex-start; gap:8px; margin-bottom:10px; font-size:12px; color:var(--text2); line-height:1.5; }
+  .step-num { width:18px; height:18px; border-radius:50%; background:var(--accent); color:#0f0f0f; font-size:10px; font-weight:700; display:flex; align-items:center; justify-content:center; flex-shrink:0; margin-top:1px; }
+  .step a { color:var(--accent); text-decoration:none; }
+  .step a:hover { text-decoration:underline; }
+
+  /* iOS PWA improvements */
+  html { -webkit-text-size-adjust: 100%; }
+  body { -webkit-tap-highlight-color: transparent; overscroll-behavior: none; padding-bottom: env(safe-area-inset-bottom); }
+  .sidebar { padding-top: max(28px, env(safe-area-inset-top)); }
+  .sync-bar { padding-top: max(8px, env(safe-area-inset-top)); }
+  .nav-item { min-height: 44px; }
+  .save-btn { min-height: 48px; }
+  input[type=number], input[type=password], select { font-size: 16px !important; }
+  .main { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+  /* Bottom nav for mobile */
+  .bottom-nav { display: none; position: fixed; bottom: 0; left: 0; right: 0; background: var(--surface); border-top: 1px solid var(--border); display: none; align-items: center; justify-content: space-around; padding: 8px 0; padding-bottom: max(8px, env(safe-area-inset-bottom)); z-index: 50; }
+  .bottom-nav-item { display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; padding: 4px 16px; font-size: 10px; color: var(--text3); min-width: 60px; }
+  .bottom-nav-item.active { color: var(--accent); }
+  .bottom-nav-icon { font-size: 20px; line-height: 1; }
+  @media (max-width: 700px) {
+    .app { grid-template-columns: 1fr; }
+    .sidebar { display: none; }
+    .main { padding: 16px 16px 80px; }
+    .sync-bar { padding-left: 16px; padding-right: 16px; }
+    .bottom-nav { display: flex; }
+    .metrics { grid-template-columns: repeat(2, 1fr); }
+    .chart-grid { grid-template-columns: 1fr; }
+    .entry-grid { grid-template-columns: 1fr; }
+    .page-title { font-size: 18px; }
+    .metric-value { font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="sync-bar" id="sync-bar">
+  <div class="sync-dot" id="sync-dot"></div>
+  <span id="sync-status">Not connected — data saved locally</span>
+  <button class="sync-setup" onclick="openSyncModal()">Configure sync</button>
+</div>
+
+<!-- Setup Modal -->
+<div class="modal-overlay" id="sync-modal" style="display:none;">
+  <div class="modal">
+    <h2>Cloud sync setup</h2>
+    <p>Your data will be saved to JSONBin.io — a free, private cloud storage. Follow these steps once:</p>
+    <div class="step"><div class="step-num">1</div><div>Go to <a href="https://jsonbin.io" target="_blank">jsonbin.io</a> and create a free account.</div></div>
+    <div class="step"><div class="step-num">2</div><div>After signing in, go to <strong>API Keys</strong> and copy your <strong>Secret Key</strong>.</div></div>
+    <div class="step"><div class="step-num">3</div><div>Paste it below and click Connect. A private bin will be created automatically.</div></div>
+    <input type="password" id="modal-api-key" placeholder="$2b$10$... (your JSONBin secret key)">
+    <div id="modal-error" style="font-size:11px;color:#f87171;min-height:16px;margin-bottom:8px;"></div>
+    <div class="modal-btns">
+      <button class="modal-btn" onclick="closeSyncModal()">Cancel</button>
+      <button class="modal-btn primary" onclick="connectSync()">Connect →</button>
+    </div>
+  </div>
+</div>
+
+<div class="bottom-nav" id="bottom-nav">
+  <div class="bottom-nav-item active" id="bn-dashboard" onclick="showPage('dashboard', null); setBottomNav('bn-dashboard')">
+    <div class="bottom-nav-icon">&#9685;</div>
+    <span>Dashboard</span>
+  </div>
+  <div class="bottom-nav-item" id="bn-entry" onclick="showPage('entry', null); setBottomNav('bn-entry')">
+    <div class="bottom-nav-icon">&#43;&#9711;</div>
+    <span>Log</span>
+  </div>
+  <div class="bottom-nav-item" id="bn-history" onclick="showPage('history', null); setBottomNav('bn-history')">
+    <div class="bottom-nav-icon">&#9776;</div>
+    <span>History</span>
+  </div>
+  <div class="bottom-nav-item" id="bn-networth" onclick="showPage('networth', null); setBottomNav('bn-networth')">
+    <div class="bottom-nav-icon">&#9650;</div>
+    <span>Net Worth</span>
+  </div>
+</div>
+<div class="app">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="logo">
+      <div class="logo-title">BUDGET_26</div>
+      <div class="logo-sub">Personal finance tracker</div>
+    </div>
+    <div class="nav-label">Views</div>
+    <div class="nav-item active" onclick="showPage('dashboard',this)">
+      <div class="nav-dot" style="background:var(--accent)"></div> Dashboard
+    </div>
+    <div class="nav-item" onclick="showPage('entry',this)">
+      <div class="nav-dot" style="background:var(--income)"></div> Log month
+    </div>
+    <div class="nav-item" onclick="showPage('history',this)">
+      <div class="nav-dot" style="background:var(--house)"></div> History
+    </div>
+    <div class="nav-item" onclick="showPage('networth',this)">
+      <div class="nav-dot" style="background:var(--savings)"></div> Net Worth
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main">
+
+    <!-- Dashboard Page -->
+    <div class="page active" id="page-dashboard">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Overview</div>
+          <div class="page-sub">2026 · Full year tracker</div>
+        </div>
+        <div class="month-selector">
+          <span style="font-size:12px;color:var(--text3)">Viewing</span>
+          <select id="dash-month" onchange="renderDashboard()">
+            <option value="all">Full year</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="metrics" id="metrics-row"></div>
+
+      <div class="chart-grid">
+        <div class="chart-card full">
+          <div class="c-title">Monthly income vs. expenses</div>
+          <div style="position:relative;height:220px"><canvas id="chart-main"></canvas></div>
+          <div class="legend">
+            <span class="legend-item"><span class="legend-dot" style="background:var(--income)"></span>Income</span>
+            <span class="legend-item"><span class="legend-dot" style="background:var(--house)"></span>House</span>
+            <span class="legend-item"><span class="legend-dot" style="background:var(--other)"></span>Other expenses</span>
+            <span class="legend-item"><span class="legend-dot" style="background:var(--savings)"></span>Savings</span>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px;margin-top:12px;">
+        <div class="chart-card">
+          <div class="c-title">% of income by category</div>
+          <div id="pct-bars"></div>
+        </div>
+        <div class="chart-card">
+          <div class="c-title">Savings rate %</div>
+          <div style="position:relative;height:180px"><canvas id="chart-savings"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Entry Page -->
+    <div class="page" id="page-entry">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Log a month</div>
+          <div class="page-sub">Enter your monthly totals by category</div>
+        </div>
+      </div>
+
+      <div class="entry-month-selector">
+        <label>Month to log:</label>
+        <select id="entry-month">
+          <option value="0">January</option><option value="1">February</option>
+          <option value="2" selected>March</option><option value="3">April</option>
+          <option value="4">May</option><option value="5">June</option>
+          <option value="6">July</option><option value="7">August</option>
+          <option value="8">September</option><option value="9">October</option>
+          <option value="10">November</option><option value="11">December</option>
+        </select>
+        <button onclick="loadMonthIntoForm()" style="background:var(--surface2);border:1px solid var(--border2);color:var(--text2);padding:6px 14px;border-radius:7px;font-size:12px;cursor:pointer;font-family:var(--sans);">Load existing</button>
+        <span style="font-size:11px;color:var(--text3);margin-left:auto">All values in €</span>
+      </div>
+
+      <div class="entry-grid">
+        <div class="entry-card">
+          <div class="entry-card-title"><div class="color-tag" style="background:var(--income)"></div>Income</div>
+          <div class="field"><label>Salary (net)</label><input type="number" id="f-income" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Other income</label><input type="number" id="f-other-income" placeholder="0.00" step="0.01"></div>
+        </div>
+
+        <div class="entry-card">
+          <div class="entry-card-title"><div class="color-tag" style="background:var(--house)"></div>House expenses</div>
+          <div class="field"><label>Mortgage</label><input type="number" id="f-mortgage" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Condominium</label><input type="number" id="f-condo" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Insurances</label><input type="number" id="f-life-ins" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Energy</label><input type="number" id="f-energy" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Internet</label><input type="number" id="f-internet" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Water</label><input type="number" id="f-water" placeholder="0.00" step="0.01"></div>
+        </div>
+
+        <div class="entry-card">
+          <div class="entry-card-title"><div class="color-tag" style="background:var(--other)"></div>Variable expenses</div>
+          <div class="field"><label>Travel</label><input type="number" id="f-travel" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Car - tolls</label><input type="number" id="f-car-tolls" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Car - fuel</label><input type="number" id="f-car-fuel" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Groceries</label><input type="number" id="f-groceries" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Shopping</label><input type="number" id="f-shopping" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Restaurants</label><input type="number" id="f-restaurants" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>TakeAway</label><input type="number" id="f-takeaway" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Health</label><input type="number" id="f-health" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Entertainment - Rok</label><input type="number" id="f-entertainment" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Pet</label><input type="number" id="f-pet" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Laundry / Cleaning</label><input type="number" id="f-laundry" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Securitas</label><input type="number" id="f-securitas" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>New house expenses</label><input type="number" id="f-new-house" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Other</label><input type="number" id="f-other-exp" placeholder="0.00" step="0.01"></div>
+        </div>
+
+        <div class="entry-card">
+          <div class="entry-card-title"><div class="color-tag" style="background:var(--savings)"></div>Savings & investments</div>
+          <div class="field"><label>Savings account</label><input type="number" id="f-savings" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Investments</label><input type="number" id="f-invest" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Retirement / pension</label><input type="number" id="f-pension" placeholder="0.00" step="0.01"></div>
+        </div>
+      </div>
+
+      <button class="save-btn" onclick="saveMonth()">Save month →</button>
+    </div>
+
+    <!-- History Page -->
+    <div class="page" id="page-history">
+      <div class="page-header">
+        <div>
+          <div class="page-title">History</div>
+          <div class="page-sub">All logged months</div>
+        </div>
+      </div>
+      <div class="chart-card" style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;">
+        <table class="history-table" id="history-table">
+          <thead>
+            <tr>
+              <th>Month</th><th>Income</th><th>House</th><th>Other exp.</th>
+              <th>Savings</th><th>Net</th><th>Rate</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="history-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+
+    <!-- Net Worth Page -->
+    <div class="page" id="page-networth">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Net Worth</div>
+          <div class="page-sub">Track your assets month by month</div>
+        </div>
+      </div>
+
+      <!-- Month selector -->
+      <div class="entry-month-selector" style="margin-bottom:16px;">
+        <label>Month:</label>
+        <select id="nw-month">
+          <option value="0">January</option><option value="1">February</option>
+          <option value="2">March</option><option value="3">April</option>
+          <option value="4">May</option><option value="5">June</option>
+          <option value="6">July</option><option value="7">August</option>
+          <option value="8">September</option><option value="9">October</option>
+          <option value="10">November</option><option value="11">December</option>
+        </select>
+        <button onclick="loadNWIntoForm()" style="background:var(--surface2);border:1px solid var(--border2);color:var(--text2);padding:6px 14px;border-radius:7px;font-size:12px;cursor:pointer;font-family:var(--sans);">Load</button>
+        <span style="font-size:11px;color:var(--text3);margin-left:auto">All values in €</span>
+      </div>
+
+      <!-- Entry fields -->
+      <div class="chart-grid" style="margin-bottom:16px;">
+        <div class="entry-card">
+          <div class="entry-card-title"><div class="color-tag" style="background:#4ade80"></div>Assets</div>
+          <div class="field"><label>Savings</label><input type="number" id="nw-savings" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Investments Spain</label><input type="number" id="nw-inv-es" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Retirement Account Spain</label><input type="number" id="nw-ret-es" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Retirement Account UK</label><input type="number" id="nw-ret-uk" placeholder="0.00" step="0.01"></div>
+          <div class="field"><label>Retirement Account Switzerland</label><input type="number" id="nw-ret-ch" placeholder="0.00" step="0.01"></div>
+          <button class="save-btn" onclick="saveNW()" style="margin-top:16px;">Save month →</button>
+        </div>
+        <div class="entry-card">
+          <div class="entry-card-title"><div class="color-tag" style="background:var(--savings)"></div>Month snapshot</div>
+          <div id="nw-snapshot" style="font-size:12px;color:var(--text2);line-height:2;font-family:'DM Mono',monospace;"></div>
+        </div>
+      </div>
+
+      <!-- Chart -->
+      <div class="chart-card" style="margin-bottom:16px;">
+        <div class="c-title">Net worth evolution</div>
+        <div style="position:relative;height:260px;"><canvas id="nw-chart"></canvas></div>
+        <div class="legend" id="nw-legend"></div>
+      </div>
+
+      <!-- History table -->
+      <div class="chart-card">
+        <div class="c-title">Monthly breakdown</div>
+        <table class="history-table" style="width:100%;">
+          <thead>
+            <tr>
+              <th>Month</th>
+              <th>Savings</th>
+              <th>Inv. Spain</th>
+              <th>Ret. Spain</th>
+              <th>Ret. UK</th>
+              <th>Ret. CH</th>
+              <th>Total</th>
+            </tr>
+          </thead>
+          <tbody id="nw-history-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<div class="toast" id="toast">Month saved!</div>
+
+<script>
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+// Pre-loaded 2026 data from your budget
+const DEFAULT_DATA = [
+  // Jan
+  { income:3756.18, otherIncome:0, mortgage:1064.78, condo:44.86, lifeIns:47.58, energy:319.78, internet:10, water:46.42, travel:298.55, carTolls:0, carFuel:57.29, groceries:299.82, shopping:353.67, restaurants:50.61, takeaway:0, health:92.80, entertainment:0, pet:0, laundry:0, securitas:0, newHouse:0, otherExp:715.67, savings:0, invest:0, pension:0 },
+  // Feb
+  { income:4000, otherIncome:0, mortgage:1122.24, condo:44.86, lifeIns:47.58, energy:0, internet:10, water:69.82, travel:534.85, carTolls:0, carFuel:67.36, groceries:185.40, shopping:378.32, restaurants:53.35, takeaway:0, health:252.45, entertainment:0, pet:0, laundry:118.50, securitas:0, newHouse:0, otherExp:576.56, savings:500, invest:0, pension:0 },
+  // Mar
+  { income:3907, otherIncome:0, mortgage:1060.74, condo:44.86, lifeIns:47.58, energy:0, internet:10, water:16.28, travel:234.45, carTolls:75, carFuel:40, groceries:199.94, shopping:173.27, restaurants:21.38, takeaway:15.17, health:30.44, entertainment:20, pet:25.84, laundry:143, securitas:0, newHouse:0, otherExp:1242.12, savings:500, invest:24.62, pension:0 },
+  // Apr
+  { income:3900, otherIncome:9480.24, mortgage:1063.20, condo:44.86, lifeIns:0, energy:319.78, internet:10, water:0, travel:347.21, carTolls:0, carFuel:117.88, groceries:100, shopping:814.14, restaurants:73.50, takeaway:0, health:0, entertainment:0, pet:0, laundry:0, securitas:0, newHouse:0, otherExp:185.44, savings:500, invest:5100, pension:0 },
+  // May
+  { income:3900, otherIncome:0, mortgage:923.70, condo:44.86, lifeIns:44.86, energy:0, internet:10, water:0, travel:14.96, carTolls:0, carFuel:0, groceries:0, shopping:0, restaurants:0, takeaway:0, health:0, entertainment:0, pet:0, laundry:0, securitas:0, newHouse:0, otherExp:96.95, savings:600, invest:0, pension:0 },
+  { income:3900, otherIncome:0, mortgage:938.32, condo:44.86, lifeIns:44.86, energy:0, internet:10, water:0, travel:0, carTolls:0, carFuel:0, groceries:0, shopping:0, restaurants:0, takeaway:0, health:0, entertainment:0, pet:0, laundry:0, securitas:0, newHouse:0, otherExp:89.95, savings:600, invest:0, pension:0 },
+  { income:3900, otherIncome:0, mortgage:1258.10, condo:44.86, lifeIns:44.86, energy:0, internet:10, water:0, travel:0, carTolls:0, carFuel:0, groceries:0, shopping:0, restaurants:0, takeaway:0, health:0, entertainment:0, pet:0, laundry:0, securitas:0, newHouse:0, otherExp:674.71, savings:600, invest:0, pension:0 },
+  { income:3900, otherIncome:0, mortgage:938.32, condo:44.86, lifeIns:44.86, energy:0, internet:10, water:0, travel:0, carTolls:0, carFuel:0, groceries:0, shopping:0, restaurants:0, takeaway:0, health:0, entertainment:0, pet:0, laundry:0, securitas:0, newHouse:0, otherExp:84.95, savings:600, invest:0, pension:0 },
+  { income:3900, otherIncome:0, mortgage:938.32, condo:44.86, lifeIns:44.86, energy:0, internet:10, water:0, travel:0, carTolls:0, carFuel:0, groceries:0, shopping:0, restaurants:0, takeaway:0, health:0, entertainment:0, pet:0, laundry:0, securitas:0, newHouse:0, otherExp:84.95, savings:600, invest:0, pension:0 },
+  { income:3900, otherIncome:0, mortgage:1258.10, condo:44.86, lifeIns:44.86, energy:319.78, internet:10, water:0, travel:0, carTolls:0, carFuel:0, groceries:0, shopping:0, restaurants:0, takeaway:0, health:0, entertainment:0, pet:0, laundry:0, securitas:0, newHouse:0, otherExp:94.95, savings:600, invest:0, pension:0 },
+  { income:3900, otherIncome:0, mortgage:938.32, condo:44.86, lifeIns:44.86, energy:0, internet:10, water:0, travel:0, carTolls:0, carFuel:0, groceries:0, shopping:0, restaurants:0, takeaway:0, health:0, entertainment:0, pet:0, laundry:0, securitas:0, newHouse:0, otherExp:94.95, savings:600, invest:0, pension:0 },
+  { income:3900, otherIncome:0, mortgage:938.32, condo:44.86, lifeIns:44.86, energy:0, internet:10, water:0, travel:0, carTolls:0, carFuel:0, groceries:0, shopping:0, restaurants:0, takeaway:0, health:0, entertainment:0, pet:0, laundry:0, securitas:0, newHouse:0, otherExp:90.73, savings:600, invest:0, pension:0 },
+];
+
+// ── Sync ──────────────────────────────────────────────────────────────────
+const LS_KEY    = 'budget2026';
+const LS_NW_KEY = 'networth2026';
+const LS_SYNC   = 'syncConfig';
+
+function getSyncConfig() {
+  const s = localStorage.getItem(LS_SYNC);
+  return s ? JSON.parse(s) : null;
+}
+function setSyncConfig(cfg) { localStorage.setItem(LS_SYNC, JSON.stringify(cfg)); }
+
+function setSyncStatus(state, msg) {
+  const dot = document.getElementById('sync-dot');
+  const txt = document.getElementById('sync-status');
+  if (!dot || !txt) return;
+  dot.className = 'sync-dot ' + state;
+  txt.textContent = msg;
+}
+
+async function pushToCloud(payload) {
+  const cfg = getSyncConfig();
+  if (!cfg) return;
+  setSyncStatus('busy', 'Saving to cloud…');
+  try {
+    const res = await fetch('https://api.jsonbin.io/v3/b/' + cfg.binId, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Master-Key': cfg.apiKey },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    setSyncStatus('ok', 'Synced · ' + new Date().toLocaleTimeString());
+  } catch(e) {
+    setSyncStatus('err', 'Sync failed — saved locally');
+  }
+}
+
+async function pullFromCloud() {
+  const cfg = getSyncConfig();
+  if (!cfg) return null;
+  setSyncStatus('busy', 'Loading from cloud…');
+  try {
+    const res = await fetch('https://api.jsonbin.io/v3/b/' + cfg.binId + '/latest', {
+      headers: { 'X-Master-Key': cfg.apiKey }
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const json = await res.json();
+    setSyncStatus('ok', 'Loaded from cloud');
+    return json.record;
+  } catch(e) {
+    setSyncStatus('err', 'Could not reach cloud — using local data');
+    return null;
+  }
+}
+
+function openSyncModal() {
+  const cfg = getSyncConfig();
+  if (cfg) document.getElementById('modal-api-key').value = cfg.apiKey;
+  document.getElementById('modal-error').textContent = '';
+  document.getElementById('sync-modal').style.display = 'flex';
+}
+function closeSyncModal() { document.getElementById('sync-modal').style.display = 'none'; }
+
+async function connectSync() {
+  const key = document.getElementById('modal-api-key').value.trim();
+  const errEl = document.getElementById('modal-error');
+  if (!key) { errEl.textContent = 'Please enter your API key.'; return; }
+
+  errEl.textContent = 'Creating your private bin…';
+  const payload = { budget: loadData(), networth: loadNWData() };
+
+  try {
+    const res = await fetch('https://api.jsonbin.io/v3/b', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Master-Key': key, 'X-Bin-Private': 'true', 'X-Bin-Name': 'budget2026' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      // Maybe bin already exists — try fetching existing bins
+      errEl.textContent = 'Error ' + res.status + ': check your API key and try again.';
+      return;
+    }
+    const json = await res.json();
+    setSyncConfig({ apiKey: key, binId: json.metadata.id });
+    closeSyncModal();
+    setSyncStatus('ok', 'Connected · bin created');
+    showToast('✓ Cloud sync enabled!');
+  } catch(e) {
+    errEl.textContent = 'Connection failed. Check your key and internet connection.';
+  }
+}
+
+// Load or initialize data
+function loadData() {
+  const stored = localStorage.getItem(LS_KEY);
+  if (stored) return JSON.parse(stored);
+  localStorage.setItem(LS_KEY, JSON.stringify(DEFAULT_DATA));
+  return DEFAULT_DATA;
+}
+
+function saveData(data) {
+  localStorage.setItem(LS_KEY, JSON.stringify(data));
+  const payload = { budget: data, networth: loadNWData() };
+  pushToCloud(payload);
+}
+
+function totalIncome(m) { return (m.income||0) + (m.otherIncome||0); }
+function totalHouse(m) { return (m.mortgage||0) + (m.condo||0) + (m.lifeIns||0) + (m.energy||0) + (m.internet||0) + (m.water||0); }
+function totalOther(m) { return (m.groceries||0)+(m.restaurants||0)+(m.takeaway||0)+(m.shopping||0)+(m.travel||0)+(m.carTolls||0)+(m.carFuel||0)+(m.health||0)+(m.entertainment||0)+(m.pet||0)+(m.laundry||0)+(m.securitas||0)+(m.newHouse||0)+(m.otherExp||0); }
+function totalSavings(m) { return (m.savings||0) + (m.invest||0) + (m.pension||0); }
+function totalExp(m) { return totalHouse(m) + totalOther(m); }
+function netFlow(m) { return totalIncome(m) - totalExp(m) - totalSavings(m); }
+function savingsRate(m) { const inc = totalIncome(m); return inc > 0 ? Math.round((totalSavings(m)/inc)*100) : 0; }
+
+function fmt(v, showSign=false) {
+  const sign = showSign && v > 0 ? '+' : '';
+  return sign + '€' + Math.abs(v).toLocaleString('de-DE', {minimumFractionDigits:0, maximumFractionDigits:0});
+}
+
+// Navigation
+function showPage(id, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  if (el) el.classList.add('active');
+  if (id === 'dashboard') renderDashboard();
+  if (id === 'history') renderHistory();
+  if (id === 'networth') showNetWorth();
+}
+
+// Charts
+let chartMain = null, chartSavings = null;
+
+function renderDashboard() {
+  const data = loadData();
+
+  // Populate month selector once
+  const sel = document.getElementById('dash-month');
+  if (sel.options.length === 1) {
+    MONTHS.forEach((m,i) => { const o = new Option(m, i); sel.appendChild(o); });
+  }
+
+  const selVal = sel.value;
+  const isMonth = selVal !== 'all';
+  const monthIdx = isMonth ? parseInt(selVal) : -1;
+
+  // Build arrays — single month or full year
+  const viewData  = isMonth ? [data[monthIdx]] : data;
+  const viewLabels = isMonth ? [MONTHS[monthIdx].slice(0,3)] : MONTHS.map(m=>m.slice(0,3));
+
+  const inc = viewData.map(totalIncome);
+  const hse = viewData.map(totalHouse);
+  const oth = viewData.map(totalOther);
+  const sav = viewData.map(totalSavings);
+
+  const totInc = inc.reduce((a,b)=>a+b,0);
+  const totHse = hse.reduce((a,b)=>a+b,0);
+  const totOth = oth.reduce((a,b)=>a+b,0);
+  const totSav = sav.reduce((a,b)=>a+b,0);
+  const avgRate = totInc > 0 ? Math.round((totSav/totInc)*100) : 0;
+  const periodLabel = isMonth ? MONTHS[monthIdx] : 'Annual 2026';
+
+  document.getElementById('metrics-row').innerHTML = `
+    <div class="metric-card accent">
+      <div class="m-label">Income</div>
+      <div class="m-value" style="color:var(--income)">${fmt(totInc)}</div>
+      <div class="m-sub">${periodLabel}</div>
+    </div>
+    <div class="metric-card">
+      <div class="m-label">House expenses</div>
+      <div class="m-value" style="color:var(--house)">${fmt(totHse)}</div>
+      <div class="m-sub">${Math.round(totHse/totInc*100)}% of income</div>
+      <div class="m-bar"><div class="m-bar-fill" style="width:${Math.min(100,Math.round(totHse/totInc*100))}%;background:var(--house)"></div></div>
+    </div>
+    <div class="metric-card">
+      <div class="m-label">Other expenses</div>
+      <div class="m-value" style="color:var(--other)">${fmt(totOth)}</div>
+      <div class="m-sub">${Math.round(totOth/totInc*100)}% of income</div>
+      <div class="m-bar"><div class="m-bar-fill" style="width:${Math.min(100,Math.round(totOth/totInc*100))}%;background:var(--other)"></div></div>
+    </div>
+    <div class="metric-card">
+      <div class="m-label">Savings & inv.</div>
+      <div class="m-value" style="color:var(--savings)">${fmt(totSav)}</div>
+      <div class="m-sub">${avgRate}% savings rate</div>
+      <div class="m-bar"><div class="m-bar-fill" style="width:${Math.min(100,avgRate)}%;background:var(--savings)"></div></div>
+    </div>
+  `;
+
+  // Main chart — line for full year, bar for single month
+  if (chartMain) chartMain.destroy();
+  const chartType = isMonth ? 'bar' : 'line';
+  chartMain = new Chart(document.getElementById('chart-main'), {
+    type: chartType,
+    data: {
+      labels: viewLabels,
+      datasets: [
+        { label:'Income',       data: inc, borderColor:'#4ade80', backgroundColor: isMonth ? 'rgba(74,222,128,0.5)'  : 'rgba(74,222,128,0.06)',  fill: !isMonth, tension:0.3, pointRadius:4, borderRadius:4 },
+        { label:'House',        data: hse, borderColor:'#60a5fa', backgroundColor: isMonth ? 'rgba(96,165,250,0.5)'  : 'rgba(96,165,250,0.06)',   fill: false,    tension:0.3, pointRadius:3, borderRadius:4 },
+        { label:'Other exp.',   data: oth, borderColor:'#f97316', backgroundColor: isMonth ? 'rgba(249,115,22,0.5)'  : 'rgba(249,115,22,0.06)',   fill: false,    tension:0.3, pointRadius:3, borderRadius:4 },
+        { label:'Savings/Inv.', data: sav, borderColor:'#a78bfa', backgroundColor: isMonth ? 'rgba(167,139,250,0.5)' : 'rgba(167,139,250,0.06)',  fill: false,    tension:0.3, pointRadius:3, borderRadius:4 },
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label: ctx => ` ${ctx.dataset.label}: ${fmt(ctx.raw)}` }, backgroundColor:'#1e1e1e', titleColor:'#888', bodyColor:'#e8e6e0', borderColor:'#2a2a2a', borderWidth:1 }},
+      scales:{
+        x:{ grid:{color:'rgba(255,255,255,0.04)'}, ticks:{color:'#555',font:{size:11,family:'DM Mono'}} },
+        y:{ grid:{color:'rgba(255,255,255,0.04)'}, ticks:{color:'#555',font:{size:11,family:'DM Mono'}, callback: v=>'€'+Math.round(v/1000)+'k'} }
+      }
+    }
+  });
+
+  // Donut — full breakdown per category
+  function sumField(field) { return viewData.reduce((a,m)=>a+(m[field]||0),0); }
+
+  const pctCats = [
+    { name:'Mortgage',       val:sumField('mortgage'),      color:'#3b82f6' },
+    { name:'Condominium',    val:sumField('condo'),         color:'#60a5fa' },
+    { name:'Insurances',     val:sumField('lifeIns'),       color:'#93c5fd' },
+    { name:'Energy',         val:sumField('energy'),        color:'#f59e0b' },
+    { name:'Internet',       val:sumField('internet'),      color:'#fbbf24' },
+    { name:'Water',          val:sumField('water'),         color:'#67e8f9' },
+    { name:'Travel',         val:sumField('travel'),        color:'#818cf8' },
+    { name:'Car - tolls',    val:sumField('carTolls'),      color:'#6b7280' },
+    { name:'Car - fuel',     val:sumField('carFuel'),       color:'#9ca3af' },
+    { name:'Groceries',      val:sumField('groceries'),     color:'#4ade80' },
+    { name:'Shopping',       val:sumField('shopping'),      color:'#c084fc' },
+    { name:'Restaurants',    val:sumField('restaurants'),   color:'#f97316' },
+    { name:'TakeAway',       val:sumField('takeaway'),      color:'#fb923c' },
+    { name:'Health',         val:sumField('health'),        color:'#34d399' },
+    { name:'Entertainment',  val:sumField('entertainment'), color:'#f472b6' },
+    { name:'Pet',            val:sumField('pet'),           color:'#a3e635' },
+    { name:'Laundry/Clean.', val:sumField('laundry'),       color:'#e879f9' },
+    { name:'Securitas',      val:sumField('securitas'),     color:'#94a3b8' },
+    { name:'New house exp.', val:sumField('newHouse'),      color:'#7dd3fc' },
+    { name:'Other exp.',     val:sumField('otherExp'),      color:'#d1d5db' },
+    { name:'Savings/Inv.',   val:totSav,                    color:'#a78bfa' },
+  ].filter(c => c.val > 0).sort((a,b) => b.val - a.val);
+
+  const pctContainer = document.getElementById('pct-bars');
+  pctContainer.innerHTML = pctCats.map(c => {
+    const pct = totInc > 0 ? (c.val / totInc * 100) : 0;
+    const pctDisplay = pct.toFixed(1);
+    const barWidth = Math.min(100, pct);
+    return `
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:7px;">
+        <div style="width:110px;flex-shrink:0;font-size:10px;color:#888;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${c.name}">${c.name}</div>
+        <div style="flex:1;max-width:55%;height:14px;background:#1e1e1e;border-radius:3px;overflow:hidden;">
+          <div style="width:${barWidth}%;height:100%;background:${c.color};border-radius:3px;transition:width 0.5s ease;"></div>
+        </div>
+        <div style="flex:1;font-size:10px;font-family:'DM Mono',monospace;color:#888;white-space:nowrap;">${pctDisplay}% · ${fmt(c.val)}</div>
+      </div>`;
+  }).join('');
+
+  // Savings rate chart — highlight selected month if filtered
+  const allRates = data.map(savingsRate);
+  if (chartSavings) chartSavings.destroy();
+  chartSavings = new Chart(document.getElementById('chart-savings'), {
+    type:'bar',
+    data:{
+      labels: MONTHS.map(m=>m.slice(0,3)),
+      datasets:[{ data:allRates, backgroundColor: allRates.map((r,i)=> {
+        if (isMonth && i === monthIdx) return '#f5c842';
+        return r>=20?'#a78bfa':r>=10?'#f97316':'#f87171';
+      }), borderRadius:4 }]
+    },
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label: ctx=>`Savings rate: ${ctx.raw}%` }, backgroundColor:'#1e1e1e', bodyColor:'#e8e6e0', borderColor:'#2a2a2a', borderWidth:1 }},
+      scales:{ x:{ grid:{display:false}, ticks:{color:'#555',font:{size:10,family:'DM Mono'}} }, y:{ grid:{color:'rgba(255,255,255,0.04)'}, ticks:{color:'#555',font:{size:10,family:'DM Mono'},callback:v=>v+'%'}, max:50 } }
+    }
+  });
+}
+
+// Entry form
+function loadMonthIntoForm() {
+  const data = loadData();
+  const idx = parseInt(document.getElementById('entry-month').value);
+  const m = data[idx];
+  if (!m) return;
+  const fields = ['income','otherIncome','mortgage','condo','lifeIns','energy','internet','water','travel','carTolls','carFuel','groceries','shopping','restaurants','takeaway','health','entertainment','pet','laundry','securitas','newHouse','otherExp','savings','invest','pension'];
+  const ids    = ['income','other-income','mortgage','condo','life-ins','energy','internet','water','travel','car-tolls','car-fuel','groceries','shopping','restaurants','takeaway','health','entertainment','pet','laundry','securitas','new-house','other-exp','savings','invest','pension'];
+  fields.forEach((f,i) => {
+    const el = document.getElementById('f-'+ids[i]);
+    if (el) el.value = m[f] || '';
+  });
+}
+
+function saveMonth() {
+  const data = loadData();
+  const idx = parseInt(document.getElementById('entry-month').value);
+  const fields = ['income','otherIncome','mortgage','condo','lifeIns','energy','internet','water','travel','carTolls','carFuel','groceries','shopping','restaurants','takeaway','health','entertainment','pet','laundry','securitas','newHouse','otherExp','savings','invest','pension'];
+  const ids    = ['income','other-income','mortgage','condo','life-ins','energy','internet','water','travel','car-tolls','car-fuel','groceries','shopping','restaurants','takeaway','health','entertainment','pet','laundry','securitas','new-house','other-exp','savings','invest','pension'];
+  const entry = {};
+  fields.forEach((f,i) => {
+    const el = document.getElementById('f-'+ids[i]);
+    entry[f] = el ? (parseFloat(el.value)||0) : 0;
+  });
+  data[idx] = entry;
+  saveData(data);
+  showToast('✓ ' + MONTHS[idx] + ' saved!');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// History
+function renderHistory() {
+  const data = loadData();
+  document.getElementById('history-body').innerHTML = data.map((m,i) => {
+    const inc = totalIncome(m), hse = totalHouse(m), oth = totalOther(m), sav = totalSavings(m);
+    const net = inc - hse - oth - sav;
+    const rate = inc > 0 ? Math.round((sav/inc)*100) : 0;
+    return `<tr>
+      <td class="month-name">${MONTHS[i]}</td>
+      <td class="pos">${fmt(inc)}</td>
+      <td>${fmt(hse)}</td>
+      <td>${fmt(oth)}</td>
+      <td style="color:var(--savings)">${fmt(sav)}</td>
+      <td class="${net>=0?'pos':'neg'}">${fmt(net,true)}</td>
+      <td style="color:${rate>=20?'var(--savings)':rate>=10?'var(--other)':'var(--danger)'}">${rate}%</td>
+      <td><button class="edit-btn" onclick="editMonth(${i})">Edit</button></td>
+    </tr>`;
+  }).join('');
+}
+
+function editMonth(idx) {
+  document.getElementById('entry-month').value = idx;
+  loadMonthIntoForm();
+  showPage('entry', document.querySelectorAll('.nav-item')[1]);
+}
+
+
+// ── Net Worth ──────────────────────────────────────────────────────────────
+const NW_FIELDS  = ['savings','invEs','retEs','retUk','retCh'];
+const NW_IDS     = ['nw-savings','nw-inv-es','nw-ret-es','nw-ret-uk','nw-ret-ch'];
+const NW_LABELS  = ['Savings','Inv. Spain','Ret. Spain','Ret. UK','Ret. CH'];
+const NW_COLORS  = ['#4ade80','#60a5fa','#f97316','#a78bfa','#f472b6'];
+
+const NW_DEFAULT = Array.from({length:12}, () => ({savings:0,invEs:0,retEs:0,retUk:0,retCh:0}));
+
+function loadNWData() {
+  const stored = localStorage.getItem(LS_NW_KEY);
+  return stored ? JSON.parse(stored) : JSON.parse(JSON.stringify(NW_DEFAULT));
+}
+function saveNWData(d) {
+  localStorage.setItem(LS_NW_KEY, JSON.stringify(d));
+  const payload = { budget: loadData(), networth: d };
+  pushToCloud(payload);
+}
+
+function loadNWIntoForm() {
+  const d = loadNWData();
+  const idx = parseInt(document.getElementById('nw-month').value);
+  const m = d[idx];
+  NW_FIELDS.forEach((f,i) => {
+    const el = document.getElementById(NW_IDS[i]);
+    if (el) el.value = m[f] || '';
+  });
+  renderNWSnapshot(idx);
+}
+
+function saveNW() {
+  const d = loadNWData();
+  const idx = parseInt(document.getElementById('nw-month').value);
+  NW_FIELDS.forEach((f,i) => {
+    const el = document.getElementById(NW_IDS[i]);
+    d[idx][f] = el ? (parseFloat(el.value)||0) : 0;
+  });
+  saveNWData(d);
+  renderNetWorth();
+  renderNWSnapshot(idx);
+  showToast('✓ Net worth saved for ' + MONTHS[idx]);
+}
+
+function renderNWSnapshot(idx) {
+  const d = loadNWData();
+  const m = d[idx];
+  const total = NW_FIELDS.reduce((a,f)=>a+(m[f]||0),0);
+  const snap = document.getElementById('nw-snapshot');
+  if (!snap) return;
+  snap.innerHTML = NW_FIELDS.map((f,i) => {
+    const v = m[f]||0;
+    const pct = total > 0 ? (v/total*100).toFixed(1) : '0.0';
+    return `<div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--border);padding:4px 0;">
+      <span style="color:${NW_COLORS[i]}">${NW_LABELS[i]}</span>
+      <span>${fmt(v)} <span style="color:var(--text3)">${pct}%</span></span>
+    </div>`;
+  }).join('') +
+  `<div style="display:flex;justify-content:space-between;padding:6px 0;font-weight:500;">
+    <span style="color:var(--text)">Total</span>
+    <span style="color:var(--income)">${fmt(total)}</span>
+  </div>`;
+}
+
+let nwChart = null;
+function renderNetWorth() {
+  const d = loadNWData();
+
+  // Build history table
+  const tbody = document.getElementById('nw-history-body');
+  if (tbody) {
+    tbody.innerHTML = d.map((m,i) => {
+      const total = NW_FIELDS.reduce((a,f)=>a+(m[f]||0),0);
+      const hasData = total > 0;
+      return `<tr style="${!hasData?'opacity:0.35':''}">
+        <td class="month-name">${MONTHS[i]}</td>
+        ${NW_FIELDS.map(f=>`<td>${m[f]?fmt(m[f]):'—'}</td>`).join('')}
+        <td style="color:var(--income);font-weight:500;">${hasData?fmt(total):'—'}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  // Chart datasets — one line per asset + total
+  const datasets = NW_FIELDS.map((f,i) => ({
+    label: NW_LABELS[i],
+    data: d.map(m => m[f]||0),
+    borderColor: NW_COLORS[i],
+    backgroundColor: NW_COLORS[i] + '18',
+    fill: false,
+    tension: 0.3,
+    pointRadius: 4,
+    borderWidth: 2,
+  }));
+
+  // Total line
+  datasets.push({
+    label: 'Total',
+    data: d.map(m => NW_FIELDS.reduce((a,f)=>a+(m[f]||0),0)),
+    borderColor: '#f5c842',
+    backgroundColor: 'rgba(245,200,66,0.06)',
+    fill: true,
+    tension: 0.3,
+    pointRadius: 4,
+    borderWidth: 2.5,
+    borderDash: [],
+  });
+
+  const canvas = document.getElementById('nw-chart');
+  if (!canvas) return;
+  if (nwChart) nwChart.destroy();
+  nwChart = new Chart(canvas, {
+    type: 'line',
+    data: { labels: MONTHS.map(m=>m.slice(0,3)), datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.dataset.label}: ${fmt(ctx.raw)}` }, backgroundColor:'#1e1e1e', titleColor:'#888', bodyColor:'#e8e6e0', borderColor:'#2a2a2a', borderWidth:1 }
+      },
+      scales: {
+        x: { grid:{color:'rgba(255,255,255,0.04)'}, ticks:{color:'#555',font:{size:11,family:'DM Mono'}} },
+        y: { grid:{color:'rgba(255,255,255,0.04)'}, ticks:{color:'#555',font:{size:11,family:'DM Mono'}, callback: v => '€'+Math.round(v/1000)+'k'} }
+      }
+    }
+  });
+
+  // Legend
+  const leg = document.getElementById('nw-legend');
+  if (leg) {
+    const allDatasets = [...NW_LABELS.map((l,i)=>({label:l,color:NW_COLORS[i]})), {label:'Total',color:'#f5c842'}];
+    leg.innerHTML = allDatasets.map(d=>`<span class="legend-item"><span class="legend-dot" style="background:${d.color}"></span>${d.label}</span>`).join('');
+  }
+}
+
+function showNetWorth() {
+  renderNetWorth();
+  renderNWSnapshot(parseInt(document.getElementById('nw-month').value));
+}
+
+// Bottom nav helper
+function setBottomNav(activeId) {
+  document.querySelectorAll('.bottom-nav-item').forEach(el => el.classList.remove('active'));
+  const el = document.getElementById(activeId);
+  if (el) el.classList.add('active');
+}
+
+// Service Worker registration
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+// Init
+
+(async () => {
+  const cfg = getSyncConfig();
+  if (cfg) {
+    const remote = await pullFromCloud();
+    if (remote) {
+      if (remote.budget)   { localStorage.setItem(LS_KEY,    JSON.stringify(remote.budget)); }
+      if (remote.networth) { localStorage.setItem(LS_NW_KEY, JSON.stringify(remote.networth)); }
+      setSyncStatus('ok', 'Synced from cloud');
+    }
+  } else {
+    setSyncStatus('', 'Not connected — data saved locally');
+  }
+  renderDashboard();
+})();
+</script>
+</body>
+</html>
